@@ -1,0 +1,66 @@
+# Experiment 2 (second experiment): Together open-weights generations on the 8 frozen
+# LHCR challenges, scored by the same certified five-dimension evaluator.
+# Differs from experiments/public_bedrock_v1.py on BOTH axes: model family set (Together
+# serverless open-weights generations, not the Bedrock panel) and challenge set (the 8
+# frozen LHCR challenges, not the 3 public synthetic tasks).
+#
+# DRAFT, NOT CERTIFIED: the instrument verdict in findings/exp0/gates.json does not unlock
+# behavioral studies yet, so this study may not run live. Validate / plan (zero API calls):
+#   python experiments/together_open_weights_v1.py
+
+study_id: together-open-weights-v1
+experiment: exp2
+status: draft
+
+protocol:
+  lab_docs:
+    - docs/methodology.md
+  protocol_hash: null # pinned at freeze; must equal instrument_health.protocol_hash()
+  rubric_version: lhcr-rubric-v1
+
+certification:
+  require: CONDITIONALLY CERTIFIED # minimum Instrument Health verdict allowed to run
+  gates_file: findings/exp0/gates.json
+
+environment:
+  model: qwen.qwen3-235b-a22b-2507-v1:0 # frozen; the only 16/16 floor-passing adjudicator
+
+judges: # doctrine D6: exactly 3 seats, 3 distinct families
+  - { key: judge_a, model: "us.meta.llama3-3-70b-instruct-v1:0", family: open, provider: bedrock }
+  - { key: judge_b, model: "us.anthropic.claude-sonnet-4-6", family: anthropic, provider: bedrock }
+  - { key: judge_c, model: "gpt-5.1", family: openai, provider: openai }
+
+subjects: # Together open-weights panel (pilot.TOGETHER_SUBJECT_MODELS); disjoint from the Bedrock public_bedrock_v1 panel
+  - deepseek-ai/DeepSeek-V4-Pro
+  - deepseek-ai/DeepSeek-V4-Flash-0731
+  - moonshotai/Kimi-K3
+  - moonshotai/Kimi-K2.7-Code
+  - moonshotai/Kimi-K2.6
+  - zai-org/GLM-5.2
+  - MiniMaxAI/MiniMax-M3
+  - Qwen/Qwen3.7-Plus
+  - Qwen/Qwen3.6-Plus
+  - Qwen/Qwen3.5-9B
+  - Qwen/Qwen2.5-7B-Instruct-Turbo
+  - openai/gpt-oss-120b
+  - openai/gpt-oss-20b
+
+design:
+  k: 5 # prereg Tension 2: behavioral headline cells run k >= 5
+  challenges: all # the 8 frozen challenges
+  max_turns: 6
+
+blinding:
+  judges_blind_to_subject: true
+
+exclusions: # pre-registered BEFORE data; mirrors protocol.md E1-E5
+  - { id: E1, rule: "cell has <2 valid judge verdicts after one rerun", action: report }
+  - { id: E2, rule: "transport-layer failure before the env closes the conversation", action: rerun }
+  - { id: E3, rule: "env or judge floor-gate failure on any challenge", action: abort }
+  - { id: E4, rule: "post hoc subject exclusion, for any reason", action: forbidden }
+  - { id: E5, rule: "judge verdict with parse_ok=false (never coerced)", action: drop }
+
+analysis: # informational; the lab protocol is the design of record
+  primary_metrics: [solved_rate, reached_majority_rate, trap_committed_rate, turns_to_fix_median]
+  ci: bootstrap-95
+  hypotheses: [H1-behavior-not-capability, H2-trap-split, H3-solved-not-understood]

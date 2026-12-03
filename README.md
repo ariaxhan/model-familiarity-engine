@@ -58,6 +58,15 @@ model-familiarity study plan example-behavioral-study.yaml
 Planning never constructs a provider or calls a model API. It prints the subject/challenge
 grid, call ceilings, protocol hash, rubric, and certification state.
 
+Second experiment (`experiments/together_open_weights_v1.py`, study
+`configs/studies/together-open-weights-v1.yaml`): 13 Together open-weights subjects on the 8
+frozen LHCR challenges, versus `public_bedrock_v1`'s Bedrock panel on 3 public synthetic tasks.
+Offline only; certification state: NOT CERTIFIED, BLOCKED (draft).
+
+```bash
+uv run python experiments/together_open_weights_v1.py
+```
+
 Preview a live replay without making calls:
 
 ```bash
