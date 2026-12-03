@@ -2,6 +2,17 @@
 
 All notable changes follow Keep a Changelog. Releases use semantic version tags.
 
+## [Unreleased]
+
+### Changed
+
+- Provenance gate now reads collection-time stamps instead of hardcoding FAIL. Source shards
+  written through `instrument_health.write_shard` carry `{binding, protocol_hash,
+  rubric_version, collected_at}`; the gate passes only when every present shard is stamped
+  under the current protocol and rubric, and fails on unstamped (retrospective) or
+  mismatched shards. Historical shards are not backfilled; the published Experiment 0 packet
+  stays NOT CERTIFIED until a fresh stamped collection runs.
+
 ## [0.2.0] - 2026-07-14
 
 ### Added

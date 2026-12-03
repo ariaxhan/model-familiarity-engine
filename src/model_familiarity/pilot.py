@@ -201,7 +201,9 @@ async def run_pilot(
         json.dumps([o.to_dict() for o in observations], indent=2)
     )
     (out_dir / "replays.json").write_text(json.dumps(replays_dump, indent=2))
-    (out_dir / "verdicts.json").write_text(json.dumps(verdicts_dump, indent=2))
+    from model_familiarity.instrument_health import write_shard
+
+    write_shard(out_dir / "verdicts.json", verdicts_dump)
     if errors:
         (out_dir / "errors.json").write_text(json.dumps(errors, indent=2))
         print(f"\n{len(errors)} cell(s) errored (recorded in errors.json):")

@@ -104,9 +104,51 @@ def test_blind_gate_exact_registered_boundary_passes(monkeypatch):
 
 
 def test_public_provenance_gate_fails_closed():
-    gate = ih._gate_provenance()
+    # The bundled package carries no collected source shards: nothing to certify.
+    assert ih._gate_provenance()["status"] == ih.FAIL
+
+
+def _historical_shards(root):
+    # Shape of the reviewed July 2026 shards: raw payloads, no collection-time stamp.
+    (root / "floor.json").write_text(json.dumps({"passed": True, "judges": []}))
+    (root / "verdicts.json").write_text(json.dumps([{"challenge_id": "c1", "solved": True}]))
+
+
+def test_provenance_passes_on_fresh_stamped_shards(tmp_path):
+    ih.write_shard(tmp_path / "floor.json", {"passed": True})
+    ih.write_shard(tmp_path / "verdicts.json", [{"challenge_id": "c1", "solved": True}])
+    gate = ih._gate_provenance(tmp_path)
+    assert gate["status"] == ih.PASS, gate
+    stamp = json.loads((tmp_path / "floor.json").read_text())[ih.STAMP_KEY]
+    assert stamp["protocol_hash"] == ih.protocol_hash()
+    assert stamp["rubric_version"] == ih.RUBRIC_VERSION
+
+
+def test_provenance_fails_on_historical_unstamped_shards(tmp_path):
+    _historical_shards(tmp_path)
+    gate = ih._gate_provenance(tmp_path)
     assert gate["status"] == ih.FAIL
     assert gate["value"] == "retrospective only"
+
+
+def test_provenance_fails_when_one_shard_is_unstamped(tmp_path):
+    _historical_shards(tmp_path)
+    ih.write_shard(tmp_path / "floor.json", {"passed": True})
+    assert ih._gate_provenance(tmp_path)["status"] == ih.FAIL
+
+
+def test_provenance_fails_on_stamp_from_another_protocol(tmp_path, monkeypatch):
+    ih.write_shard(tmp_path / "floor.json", {"passed": True})
+    monkeypatch.setattr(ih, "RUBRIC_VERSION", "lhcr-rubric-v2")
+    gate = ih._gate_provenance(tmp_path)
+    assert gate["status"] == ih.FAIL
+    assert gate["value"] == "protocol mismatch"
+
+
+def test_load_unwraps_stamped_shard(tmp_path, monkeypatch):
+    monkeypatch.setattr(ih.layout, "EXP0", tmp_path)
+    ih.write_shard(tmp_path / "floor.json", {"passed": True})
+    assert ih._load("floor.json") == {"passed": True}
 
 
 def test_published_gate_packet_is_not_certified_with_named_caveats():

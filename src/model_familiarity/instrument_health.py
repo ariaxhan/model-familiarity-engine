@@ -122,9 +122,41 @@ def protocol_hash() -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()[:16]
 
 
-def _load(name: str):
-    p = layout.EXP0 / name
+# Source shards an Exp 0 run collects; provenance requires every present one to be stamped.
+SOURCE_SHARDS = ("floor.json", "verdicts.json", "rescore.json", "blind.json",
+                 "oracle-anchor.json")
+STAMP_KEY = "collection_stamp"
+
+
+def collection_stamp(collected_at: str | None = None) -> dict:
+    """The stamp a shard receives at the moment it is collected, never afterwards."""
+    from datetime import datetime, timezone
+
+    return {
+        "binding": "collection-time",
+        "protocol_hash": protocol_hash(),
+        "rubric_version": RUBRIC_VERSION,
+        "collected_at": collected_at
+        or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+
+def write_shard(path, payload) -> None:
+    """Write a source shard as {collection_stamp, payload}. The only sanctioned shard writer."""
+    envelope = {STAMP_KEY: collection_stamp(), "payload": payload}
+    path.write_text(json.dumps(envelope, indent=2, ensure_ascii=False))
+
+
+def _read_raw(name: str, root=None):
+    p = (root or layout.EXP0) / name
     return json.loads(p.read_text()) if p.exists() else None
+
+
+def _load(name: str):
+    raw = _read_raw(name)
+    if isinstance(raw, dict) and STAMP_KEY in raw and "payload" in raw:
+        return raw["payload"]
+    return raw
 
 
 # --- per-gate computations (each returns dict: value, status, detail) ---------------------
@@ -139,13 +171,35 @@ def _gate_floor() -> dict:
                       f"{f.get('n_challenges', '?')} challenges"}
 
 
-def _gate_provenance() -> dict:
-    return {
-        "value": "retrospective only",
-        "status": FAIL,
-        "detail": "reviewed source shards lack a collection-time protocol/rubric stamp; "
-                  "a current code hash cannot retroactively certify them",
-    }
+def _gate_provenance(root=None) -> dict:
+    """PASS only when every present source shard carries a collection-time stamp matching the
+    current protocol hash and rubric. Unstamped (retrospective) shards fail; a current code
+    hash never certifies them after the fact."""
+    present = {n: _read_raw(n, root) for n in SOURCE_SHARDS}
+    present = {n: raw for n, raw in present.items() if raw is not None}
+    if not present:
+        return {"value": "no source shards", "status": FAIL,
+                "detail": "no collected source shards to bind to the protocol"}
+    want_hash, want_rubric = protocol_hash(), RUBRIC_VERSION
+    unstamped, mismatched = [], []
+    for name, raw in present.items():
+        stamp = raw.get(STAMP_KEY) if isinstance(raw, dict) else None
+        if not isinstance(stamp, dict) or stamp.get("binding") != "collection-time":
+            unstamped.append(name)
+        elif stamp.get("protocol_hash") != want_hash \
+                or stamp.get("rubric_version") != want_rubric:
+            mismatched.append(f"{name} ({stamp.get('protocol_hash')}/"
+                              f"{stamp.get('rubric_version')})")
+    if unstamped:
+        return {"value": "retrospective only", "status": FAIL,
+                "detail": f"no collection-time protocol/rubric stamp on: {', '.join(unstamped)}; "
+                          "a current code hash cannot retroactively certify them"}
+    if mismatched:
+        return {"value": "protocol mismatch", "status": FAIL,
+                "detail": f"stamped under a different protocol/rubric: {', '.join(mismatched)}"}
+    return {"value": "collection-time", "status": PASS,
+            "detail": f"{len(present)} shard(s) stamped at collection with "
+                      f"{want_hash} / {want_rubric}"}
 
 
 def _solve_rates(verdicts: list[dict]) -> dict:
